@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Daniel’s Subject of Interest</title>
-<link href="https://fonts.googleapis.com/css2?family=VT323&family=Michroma&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Tektur:wght@500;800&family=Share+Tech+Mono&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0b1020;--panel:#151d33;--line:#31406b;--bone:#e9e4d2;--am:#ffb000;--red:#ff4b33;--cy:#5ee6d0;--ui:'Chakra Petch',sans-serif;--big:'Michroma',var(--ui);--cut:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -83,6 +83,26 @@ aside h3{font:700 13px var(--px)}#cl,#ci{font:400 18px var(--ui)}#cl b{color:var
 #rules .tab,#res .tab{background:#33009a;color:#fff;padding:6px 14px;font:700 14px var(--px)}#rules .tab button{color:#fff}
 #rules .pbtn,#res .pbtn{background:#fff;color:#111;box-shadow:0 -4px 0 #111,0 4px 0 #111,-4px 0 0 #111,4px 0 0 #111}
 @media(max-width:860px){body{font-size:17px}.sw,.ctl .sw{grid-template-columns:repeat(8,minmax(0,26px))}.pbtn,.pbtn.sm{font-size:11px;padding:6px 10px}#hud b{font-size:11px}}
+</style>
+<style id="os">
+:root{--ui:'Share Tech Mono',monospace;--big:'Tektur',sans-serif;--tab:#ffcb00;--palm:#33009a}
+:root[data-theme=amber]{--am:#ffb000;--cy:#ffb000;--line:#7a5410;--panel:#171004;--bg:#0a0701}
+:root[data-theme=ice]{--am:#6fe3ff;--cy:#6fe3ff;--line:#245a78;--panel:#08141d;--bg:#03090e}
+body{font-size:16px}header h1,#lobby h1{font-family:var(--big);font-weight:800;letter-spacing:.02em}#banner,#hud b{font-family:var(--big);font-weight:800}
+.cap,.bx b,#cl,#ci,.chip{font:400 14px var(--ui)}
+/* BeOS yellow tabs */
+#center::before{content:"■ Evidence table";display:block;position:static;align-self:flex-start;width:auto;aspect-ratio:auto;border-radius:0;animation:none;z-index:1;margin:-10px 0 auto -10px;padding:3px 14px;background:var(--tab);color:#111;font:700 12px var(--px);box-shadow:inset 1px 1px #fff8,inset -2px -2px #9a7a00}
+#center::after{content:"● REC";position:absolute;top:6px;right:12px;color:var(--red);font:700 11px var(--px);animation:rec 1.4s steps(2) infinite}@keyframes rec{50%{opacity:.25}}
+header h1{background:var(--tab);color:#111;text-shadow:none;padding:6px 10px;font-size:14px}
+.cap{top:0;bottom:auto;background:none;align-items:flex-start}.cap .n{padding:3px 10px;box-shadow:inset 1px 1px #fff6,inset -2px -2px #0006}.cap .n::before{content:"■ "}.cap .st{background:var(--bg);color:var(--am);padding:2px 6px}
+/* Palm OS title bars and pills */
+aside{border:3px solid var(--palm);border-radius:10px;overflow:hidden}aside h3{background:var(--palm);color:#fff}#ci{background:#e8ecd8;color:#111}
+#hud b{border-radius:20px;border:3px solid var(--palm);background:#fff;color:#111}#ht{border-bottom-width:6px}
+.deck h4{display:table;margin:0 auto;padding:2px 14px;background:var(--tab);color:#111}
+#cue{position:absolute;left:50%;top:50%;z-index:20;transform:translate(-50%,-50%);width:max-content;max-width:92%;background:#fff;color:#111;border:4px solid var(--palm);border-radius:14px;text-align:center;pointer-events:none;animation:cue 1.7s forwards;box-shadow:0 10px 30px #000b}
+#cue b{display:block;background:var(--palm);color:#fff;font:700 11px var(--px);padding:3px 30px}#cue span{display:block;padding:10px 18px;font:800 clamp(16px,3vw,28px) var(--big)}#cue.bad span{color:#c01010}
+@keyframes cue{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}12%,82%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;visibility:hidden}}
+@media(max-width:860px){header h1{font-size:10px}.cap,.bx b{font-size:11px}.cap .n{padding:1px 5px}.cap .st{display:none}#center::before{font-size:9px;padding:2px 8px}}
 </style>
 </head>
 <body>
@@ -196,7 +216,7 @@ function docks(s, nm) {
     for (let k = 0; k < p.n; k++) { if (faces) box.insertAdjacentHTML('beforeend', cardHTML(faces[k])); else { const d = back(id, pick); if (pick) d.onclick = () => {
       const nx = d.nextElementSibling || d.previousElementSibling, tight = nx && Math.abs(nx.offsetLeft - d.offsetLeft) < 34;
       if (tight && !d.classList.contains('sel')) { box.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); $('#their h4').textContent = 'Tap it again to take it'; return; }
-      d.onclick = null; send({t: 'draw', i: k});
+      d.onclick = null; d.classList.add('sel'); send({t: 'draw', i: k});
     }; box.appendChild(d); } }
   };
   const th = $('#their'); th.hidden = !top; th.classList.toggle('go', play && s.turn === me); requestAnimationFrame(fit); strip(th.querySelector('.cards'), top);
@@ -241,7 +261,7 @@ async function enter(create) {
   err('REQUESTING CAMERA...'); beep(440, .05, 'sine', .03);
   try { local = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 480}, height: {ideal: 270}, frameRate: {ideal: 20, max: 24}}, audio: {echoCancellation: true, noiseSuppression: true}}); hasCam = true; }
   catch (e) { local = fake(); hasCam = false; }
-  isHost = create; me = create ? 'host' : (sessionStorage.om_pid || (sessionStorage.om_pid = rid(6)));
+  isHost = create; me = sessionStorage.om_pid || (sessionStorage.om_pid = rid(6));
   err('CONNECTING...'); await iceReady; create ? startHost() : startGuest();
   setTimeout(() => { if (!entered) sessionStorage.removeItem('om_s'), err('NO REPLY. CHECK THE ROOM CODE AND THAT THE HOST HAS THE GAME OPEN.'); }, 12000);
 }
@@ -258,44 +278,61 @@ const newer = m => m.e > epoch || (m.e === epoch && m.v > ver);
 function open(host) {
   NET = OMNet.create({
     room: code, me, local, ice: ICE,
-    willTo: host ? 'all' : 'host', will: host ? {t: 'hostgone'} : {t: 'gone', sid, w: 1},
-    onMsg: (from, m) => m.t === 'box' ? setBox(from, m.b) : host ? hostIn(from, m) : guestIn(from, m),
+    willTo: 'all', will: {t: 'gone', sid, w: 1},
+    onMsg: (from, m) => m.t === 'box' ? setBox(from, m.b) : isHost ? hostIn(from, m) : guestIn(from, m),
     onStream: (pid, s) => { if (s) streams[pid] = s; else delete streams[pid]; attach(pid); },
     onLink: (pid, st) => { lstate[pid] = st; attach(pid); },
-    onBus: ok => { busUp = ok; if (ok) { if (host) { enterRoom(); bc(); NET.bus('all', {t: 'rehello'}, 0); } else hello(); } else if (S) $('#banner').textContent = 'Connection lost. Reconnecting...'; }
+    onBus: ok => { busUp = ok; if (ok) { if (isHost) { enterRoom(); bc(); NET.bus('all', {t: 'rehello'}, 0); } else hello(); } else if (S) $('#banner').textContent = 'Connection lost. Reconnecting...'; }
   });
 }
-function startHost() {
-  const old = resume && sessionStorage.om_game;
-  if (old) { code = resume.code; G = Object.assign(new Game(), JSON.parse(old)); Object.keys(G.p).forEach(id => { if (id !== 'host') rec(id); }); }
-  else { code = Array.from({length: 4}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join(''); G = new Game(); G.add('host', name, hasCam, myColor); }
-  epoch = Date.now();
-  open(true);
-  setInterval(() => NET.bus('all', {t: 'hb', e: epoch, v: ver}, 0), 1000);      // heartbeat: tells everyone which snapshot is current
+/* The host is only the referee. The next player in line holds a backup and takes over if the host drops. */
+let hostId = '', backup = null;
+const snapshot = () => JSON.parse(JSON.stringify(G, (k, v) => k === 'to' && typeof v !== 'string' ? undefined : v));
+function hostLoops() {
+  setInterval(() => NET.bus('all', {t: 'hb', e: epoch, v: ver}, 0), 1000);
   setInterval(watchGuests, 1000);
 }
+function startHost() {
+  code = Array.from({length: 4}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('');
+  G = new Game(); G.hostId = hostId = me; G.add(me, name, hasCam, myColor);
+  epoch = Date.now(); open(); hostLoops();
+}
 function startGuest() {
-  open(false);
-  setInterval(() => { // ping carries the snapshot number we hold: if we're behind, the host re-sends it straight away
-    if (!busUp) return; const t = Date.now();
-    if (!S) return hello();
-    NET.bus('host', {t: 'ping', e: epoch, v: ver}, 0);
-    if (t - hostSeen > 7000) { $('#banner').textContent = 'Host unreachable. Reconnecting...'; hello(); }
+  open();
+  setInterval(() => {
+    if (isHost || !busUp) return; if (!S) return hello();
+    const quiet = Date.now() - hostSeen;
+    if (backup && quiet > 4000) return promote();
+    NET.bus(hostId, {t: 'ping', e: epoch, v: ver}, 0);
+    if (quiet > 7000) hello();
   }, 1000);
-  setInterval(() => { if (!S && busUp) hello(); resend(); }, 250);
+  setInterval(() => { if (isHost) return; if (!S && busUp) hello(); resend(); }, 250);
+  if (resume) setTimeout(() => { // nobody answered after a refresh: we were hosting alone, so restore our own table
+    try { if (!S && sessionStorage.om_game) { backup = JSON.parse(sessionStorage.om_game); if (backup.p[me]) promote(); } } catch (e) {}
+  }, 3000);
+}
+function promote() {
+  if (isHost || !backup) return;
+  G = Object.assign(new Game(), backup); const old = G.hostId;
+  isHost = true; backup = null; G.hostId = hostId = me; epoch = Math.max(Date.now(), epoch + 1);
+  Object.keys(G.p).forEach(id => { if (id !== me) { const r = rec(id); if (id === old) r.seen = 0; } });
+  for (const q in pend) delete pend[q];
+  hostLoops(); enterRoom(); bc();
 }
 let leaving = false;
-const hello = () => !leaving && NET && NET.bus('host', {t: 'hello', name, cam: hasCam, color: myColor, sid, qn}, 1);
+const hello = () => !leaving && NET && NET.bus(hostId || 'all', {t: 'hello', name, cam: hasCam, color: myColor, sid, qn}, 1);
 
 /* ---- host side ---- */
 const rec = pid => guests[pid] || (guests[pid] = {seen: Date.now(), will: 0, ack: null, done: new Set(), sid: ''});
 function toGuest(pid) {
   const r = guests[pid]; if (!G.p[pid] || !r) return;
   const m = {t: 'state', e: epoch, v: ver, ack: r.ack, s: G.view(pid)};
+  if (pid === Object.keys(G.p).find(id => id !== me && !G.p[id].off)) m.bk = snapshot();
   if (NET.send(pid, m, 0) === 'bus') setTimeout(() => { if (ver === m.v && G.p[pid]) NET.bus(pid, m, 0); }, 300); // broker path: say it twice (the guest ignores the repeat if it already has it)
 }
 function hostIn(from, m) {
-  if (from === 'host') return;
+  if (from === me) return;
+  if ((m.t === 'state' || m.t === 'hb') && m.e > epoch) return location.reload(); // someone took over while we were away: rejoin as a player
   const r = rec(from); r.seen = Date.now();
   if (m.t === 'hello') {
     if (!G.p[from] && G.all().length >= 8) return NET.bus(from, {t: 'err', msg: 'ROOM FULL'}, 1);
@@ -322,12 +359,14 @@ function watchGuests() { // who is really here? silence for 7 seconds means gone
     if (dead && !p.off) { G.setOff(pid, true); p.to = setTimeout(() => { if (G.p[pid] && G.p[pid].off) { G.leave(pid); delete guests[pid]; bc(); } }, 120000); ch = true; }
     else if (!dead && p.off) { p.off = false; clearTimeout(p.to); ch = true; }
   }
+  const away = G.phase === 'play' && guests[G.turn]; // never stall the table: play an absent player's turn for them
+  if (away && G.p[G.turn] && G.p[G.turn].off && t - away.seen > 6000) { G.draw(G.turn, 0); ch = true; }
   if (ch) bc();
 }
 function apply(pid, m) {
   if (m.t === 'shuffle') G.shuffleDeck(pid, m.seed);
-  else if (m.t === 'deal') { if (pid === 'host') G.deal(); }
-  else if (m.t === 'reset') { if (pid === 'host' && G.phase === 'over') G.reset(); }
+  else if (m.t === 'deal') { if (pid === me) G.deal(); }
+  else if (m.t === 'reset') { if (pid === me && G.phase === 'over') G.reset(); }
   else if (m.t === 'arr') G.arrange(pid, m.order);
   else if (m.t === 'ready') G.ready(pid);
   else if (m.t === 'color') G.setColor(pid, m.c);
@@ -341,31 +380,33 @@ function bc() { if (!bcq) { bcq = true; queueMicrotask(pushAll); } } // many cha
 function pushAll() {
   bcq = false; ver++;
   for (const pid in guests) toGuest(pid);
-  renderNow(G.view('host'));
+  renderNow(G.view(me));
   clearTimeout(saveT); saveT = setTimeout(save, 400);
 }
 function save() { try { sessionStorage.om_game = JSON.stringify(G, (k, v) => k === 'to' && typeof v !== 'string' ? undefined : v); } catch (e) {} }
-addEventListener('pagehide', () => { if (isHost) save(); else if (NET) NET.bus('host', {t: 'gone', sid}, 0); });
+addEventListener('pagehide', () => { if (isHost) { save(); if (NET) NET.bus('all', {t: 'gone', sid, w: 1}, 0); } else if (NET) NET.bus(hostId || 'all', {t: 'gone', sid}, 0); });
 function relay(m) { for (const pid in guests) if (G.p[pid]) NET.send(pid, m, 1); addChat(m.name, m.from, m.text); }
 
 /* ---- guest side ---- */
 let qn = 0; const pend = {};
 function send(m) {
-  if (isHost) return apply('host', m);
-  m.q = ++qn; pend[m.q] = {m, t: Date.now(), n: 0}; NET.send('host', m, 1);
+  if (isHost) return apply(me, m);
+  m.q = ++qn; pend[m.q] = {m, t: Date.now(), n: 0}; NET.send(hostId, m, 1);
 }
 function resend() { // commands the host hasn't acknowledged are sent again, over the broker, until it has
   const t = Date.now();
-  for (const q in pend) { const p = pend[q]; if (t - p.t > 8000) delete pend[q]; else if (t - p.t > 400 * (p.n + 1)) { p.n++; NET.bus('host', p.m, 1); } }
+  for (const q in pend) { const p = pend[q]; if (t - p.t > 8000) delete pend[q]; else if (t - p.t > 400 * (p.n + 1)) { p.n++; NET.bus(hostId || 'all', p.m, 1); } }
 }
 function guestIn(from, m) {
-  if (from !== 'host' || leaving) return;
+  if (leaving) return;
+  if (m.t === 'gone') { if (from === hostId && m.w) { const t = Date.now(); setTimeout(() => { if (hostSeen <= t) promote(); }, 800); } return; }
+  if (from !== hostId) { if (!((m.t === 'state' || m.t === 'hb') && m.e > epoch) && !(m.t === 'err' && !S)) return; hostId = from; }
   hostSeen = Date.now();
   if (m.t === 'state') {
     for (const q in pend) if (+q <= m.ack) delete pend[q];
-    if (newer(m)) { epoch = m.e; ver = m.v; render(m.s); }
+    if (newer(m)) { epoch = m.e; ver = m.v; backup = m.bk || null; render(m.s); }
   }
-  else if (m.t === 'hb') { if (newer(m)) NET.send('host', {t: 'sync'}, 0); }
+  else if (m.t === 'hb') { if (newer(m)) NET.send(hostId, {t: 'sync'}, 0); }
   else if (m.t === 'chat') addChat(m.name, m.from, m.text);
   else if (m.t === 'err') err(m.msg);
   else if (m.t === 'rehello') hello();
@@ -463,7 +504,7 @@ $('#cam').onclick = e => { const v = local.getVideoTracks(); v.forEach(t => t.en
 $('#cv').onclick = () => document.body.classList.toggle('callview');
 $('#sfx').onclick = e => { sfxOn = !sfxOn; e.target.textContent = sfxOn ? 'Sfx' : 'Sfx off'; };
 $('#cb').onclick = () => $('#side').classList.toggle('open');
-$('#lv').onclick = () => { sessionStorage.removeItem('om_s'); sessionStorage.removeItem('om_game'); leaving = true; if (!isHost) NET.bus('host', {t: 'bye', q: ++qn}, 1); setTimeout(() => location.href = location.pathname, 300); };
+$('#lv').onclick = () => { sessionStorage.removeItem('om_s'); sessionStorage.removeItem('om_game'); leaving = true; NET.bus(isHost ? 'all' : hostId, isHost ? {t: 'gone', sid, w: 1} : {t: 'bye', q: ++qn}, 1); setTimeout(() => location.href = location.pathname, 300); };
 $('#rm').onclick = () => navigator.clipboard.writeText(location.origin + location.pathname + '?room=' + code).then(() => addChat('', '', 'invite link copied', true)).catch(() => {});
 $('#ci').onkeydown = e => { if (e.key === 'Enter' && e.target.value.trim()) { send({t: 'chat', text: e.target.value}); e.target.value = ''; } };
 function addChat(nm, from, text, sys) {
@@ -565,8 +606,48 @@ try { resume = JSON.parse(sessionStorage.om_s || 'null'); } catch (e) {}
 const asked = new URLSearchParams(location.search).get('room');
 if (resume && (!asked || asked.toUpperCase() === resume.code)) {
   $('#nm').value = resume.name; $('#rc').value = resume.code; if (resume.color != null) myColor = resume.color;
-  enter(resume.host);
+  enter(false);
 } else resume = null;
+
+/* ====== sound cues, centre pop-ups and themes ====== */
+const tune = (notes, type, gap, vol) => notes.forEach((f, i) => beep(f, gap * 1.6, type, vol || .05, i * gap));
+Object.assign(SFX, {
+  draw: () => tune([340, 250], 'square', .05), match: () => tune([660, 880, 1320, 1760], 'triangle', .07, .07),
+  turn: () => tune([587, 880], 'square', .11), deal: () => tune([200, 240, 280, 320, 360, 400], 'sawtooth', .05, .03),
+  join: () => tune([440, 660], 'sine', .09), gone: () => tune([440, 220], 'sine', .12),
+  maid: () => tune([196, 185, 175, 110], 'sawtooth', .16, .07), tap: () => beep(900, .03, 'square', .025)
+});
+let cueT = 0;
+function cue(title, text, sound, bad) {
+  const c = $('#center'); if (!c) return; let d = $('#cue'); if (d) d.remove(); clearTimeout(cueT);
+  d = document.createElement('div'); d.id = 'cue'; d.setAttribute('role', 'status'); if (bad) d.className = 'bad';
+  d.append(Object.assign(document.createElement('b'), {textContent: title}), Object.assign(document.createElement('span'), {textContent: text}));
+  c.appendChild(d); cueT = setTimeout(() => d.remove(), 1700); if (SFX[sound]) SFX[sound]();
+}
+const draw0 = renderNow;
+renderNow = function (s) {
+  const p = S; draw0(s); if (!p) return;
+  const nm = id => (s.pl.concat(s.sp).find(x => x.id === id) || {}).name || 'Player';
+  const n = x => x.pl.length + x.sp.length, L = s.last;
+  if (s.phase === 'over' && p.phase !== 'over') cue('Case closed', s.loser === me ? 'You are the subject of interest' : nm(s.loser) + ' is the subject', s.loser === me ? 'maid' : 'match', s.loser === me);
+  else if (s.hand.includes('XO') && !p.hand.includes('XO') && s.phase === 'play') cue('Warning', 'You picked up the card', 'maid', true);
+  else if (p.phase === 'lobby' && s.phase === 'arrange') cue('Dealer', 'Cards dealt', 'deal');
+  else if (L && (!p.last || L.n !== p.last.n) && L.m) cue('Match found', nm(L.to) + ' made a pair', 'match');
+  else if (s.turn === me && p.turn !== me) cue('Your move', 'Take a card', 'turn');
+  else if (p.host !== s.host) cue('Host changed', s.host === me ? 'You are the host now' : nm(s.host) + ' is the host now', 'join');
+  else if (n(s) > n(p)) cue('New subject', 'Someone joined', 'join');
+  else if (n(s) < n(p)) cue('Signal lost', 'Someone left', 'gone');
+};
+addEventListener('pointerdown', e => { if (e.target.closest('.pbtn, .sw button')) SFX.tap(); });
+addEventListener('visibilitychange', () => { if (!document.hidden && !isHost && S) hello(); }); // catch up the moment you return
+const THEMES = ['phosphor', 'amber', 'ice'];
+const themeBtn = Object.assign(document.createElement('button'), {className: 'pbtn sm'});
+function setTheme(t) { document.documentElement.dataset.theme = t; themeBtn.textContent = 'Theme: ' + t; try { localStorage.om_theme = t; } catch (e) {} }
+themeBtn.onclick = () => setTheme(THEMES[(THEMES.indexOf(document.documentElement.dataset.theme) + 1) % 3]);
+$('.ctl').appendChild(themeBtn);
+let saved; try { saved = localStorage.om_theme; } catch (e) {}
+setTheme(THEMES.includes(saved) ? saved : 'phosphor');
+$('aside h3').textContent = 'Memo pad';
 </script>
 </body>
 </html>

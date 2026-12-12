@@ -14,7 +14,7 @@
 */
 (function (root) {
   'use strict';
-  const CFG = Object.assign({ broker: 'wss://broker.emqx.io:8084/mqtt', prefix: 'dsoi-v10' }, root.OM_CONFIG || {});
+  const CFG = Object.assign({ broker: 'wss://broker.emqx.io:8084/mqtt', prefix: 'dsoi-v12' }, root.OM_CONFIG || {});
   const now = () => Date.now();
   const rid = n => Array.from({ length: n }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('');
   const log = (...a) => { if (CFG.debug) console.log('[net]', ...a); };
