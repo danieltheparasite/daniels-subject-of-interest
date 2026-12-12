@@ -23,11 +23,16 @@
     active() { return this.order.filter(i => this.p[i].hand.length); }
     next(from) { const o = this.order, n = o.length, k = o.indexOf(from); for (let s = 1; s <= n; s++) { const i = o[(k + s) % n]; if (this.p[i].hand.length) return i; } return null; }
 
-    add(id, name, cam) {
+    free(c, id) { // every player gets their own color
+      const used = Object.keys(this.p).filter(i => i !== id).map(i => this.p[i].color);
+      return Number.isInteger(c) && c >= 0 && c < 8 && !used.includes(c) ? c : [0, 1, 2, 3, 4, 5, 6, 7].find(i => !used.includes(i)) || 0;
+    }
+    setColor(id, c) { const p = this.p[id]; if (p && this.free(c, id) === c) p.color = c; }
+    add(id, name, cam, color) {
       name = String(name || '').replace(/[^\w ]/g, '').trim().toUpperCase().slice(0, 12) || 'GUEST';
       const p = this.p[id];
       if (p) { clearTimeout(p.to); p.off = false; p.name = name; p.cam = cam; return; }
-      this.p[id] = { name, hand: [], cam, ready: false, off: false };
+      this.p[id] = { color: this.free(color, id), name, hand: [], cam, ready: false, off: false };
       (this.phase === 'lobby' && this.order.length < 8 ? this.order : this.spec).push(id); // late joiners watch until the next round
     }
     setOff(id, f) { if (this.p[id]) this.p[id].off = f; if (f) this.checkReady(); }
@@ -104,7 +109,7 @@
     }
     view(id) { // what one particular player is allowed to see
       const me = this.p[id], spec = this.spec.includes(id);
-      const f = i => ({ id: i, name: this.p[i].name, n: this.p[i].hand.length, off: !!this.p[i].off, ready: !!this.p[i].ready, cam: this.p[i].cam !== false });
+      const f = i => ({ id: i, name: this.p[i].name, color: this.p[i].color, n: this.p[i].hand.length, off: !!this.p[i].off, ready: !!this.p[i].ready, cam: this.p[i].cam !== false });
       const ghost = spec || (this.phase === 'play' && !!me && me.hand.length === 0); // spectators & finished players see every hand
       let hands = null; if (ghost) { hands = {}; this.order.forEach(i => { if (i !== id) hands[i] = this.p[i].hand; }); }
       return {
