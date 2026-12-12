@@ -48,7 +48,7 @@
         if (this.active().length >= 2) break;
         shuf(this.deck);
       }
-      this.deck = []; this.phase = 'arrange'; this.loser = null; this.turn = null; this.round++;
+      this.deck = []; this.last = null; this.phase = 'arrange'; this.loser = null; this.turn = null; this.round++;
       this.order.forEach(i => { if (!this.p[i].hand.length) this.p[i].ready = true; });
       this.log = ['CARDS DEALT. MATCHES DISCARDED. ARRANGE YOUR HAND.'];
       return true;
@@ -72,18 +72,19 @@
       const me = this.p[id], c = th.splice(i, 1)[0];
       me.hand.splice(Math.floor(Math.random() * (me.hand.length + 1)), 0, c); // slotted in at a random spot
       const r = pair(me.hand); me.hand = r.hand; this.disc.push(...r.drop);
+      this.last = { n: this.seq = (this.seq || 0) + 1, from: t, to: id, c, m: r.drop.length > 0 };
       this.say(me.name + ' TOOK A CARD FROM ' + this.p[t].name + (r.drop.length ? ' // MATCH ' + r.drop[0][0].replace('T', '10') : ''));
       this.finish(id);
     }
     finish(from) {
       const a = this.active();
-      if (a.length <= 1) { this.phase = 'over'; this.loser = a[0] || null; this.turn = null; this.say(this.loser ? this.p[this.loser].name + ' IS STUCK WITH DANIEL' : 'GAME OVER'); }
+      if (a.length <= 1) { this.phase = 'over'; this.loser = a[0] || null; this.turn = null; this.say(this.loser ? this.p[this.loser].name + ' IS THE OLD MAID' : 'GAME OVER'); }
       else this.turn = this.next(from);
     }
     reset() { // back to the table: new deck, shuffle again
       this.order.push(...this.spec.splice(0, Math.max(0, 8 - this.order.length)));
       this.order.forEach(i => { this.p[i].hand = []; this.p[i].ready = false; });
-      this.phase = 'lobby'; this.deck = shuf(fresh()); this.sh = 0; this.by = ''; this.disc = []; this.loser = null; this.turn = null;
+      this.last = null; this.phase = 'lobby'; this.deck = shuf(fresh()); this.sh = 0; this.by = ''; this.disc = []; this.loser = null; this.turn = null;
       this.log = ['NEW ROUND. SHUFFLE THE DECK.'];
     }
     leave(id) {
@@ -108,7 +109,7 @@
       let hands = null; if (ghost) { hands = {}; this.order.forEach(i => { if (i !== id) hands[i] = this.p[i].hand; }); }
       return {
         phase: this.phase, turn: this.turn, target: this.phase === 'play' ? this.next(this.turn) : null, loser: this.loser,
-        host: this.hostId, round: this.round, pl: this.order.map(f), sp: this.spec.map(f), hand: me ? me.hand : [], hands, ghost,
+        last: this.last && Object.assign({}, this.last, { c: ghost || id === this.last.from || id === this.last.to ? this.last.c : null }), host: this.hostId, round: this.round, pl: this.order.map(f), sp: this.spec.map(f), hand: me ? me.hand : [], hands, ghost,
         disc: this.disc.slice(-14), dn: this.disc.length, dk: this.deck.length, sh: this.sh, by: this.by, log: this.log.slice(-6)
       };
     }

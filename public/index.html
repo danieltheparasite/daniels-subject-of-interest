@@ -92,6 +92,23 @@ body.callview #tbl,body.callview .hand,body.callview #banner{display:none}body.c
 @keyframes pk{to{outline-color:#fff}}
 #res{position:fixed;inset:0;background:rgba(0,0,0,.7);display:grid;place-items:center;z-index:30}
 #res .win{width:min(94vw,360px);text-align:center}#res .cd{--fs:20px;margin:6px auto 14px;filter:none}
+.col{flex-direction:column}.bd>.rb{margin-top:14px;width:100%}
+.cd.om{width:auto;height:7.1em;border:0;background:none;filter:none;display:block}
+.cb{background:center/100% 100%;border:0;box-shadow:0 2px 6px #0008}.cb::before,.cb::after{display:none}
+.tile .hand,#tbl .dpile{display:none}
+#app{height:100dvh}
+footer{flex-wrap:wrap;justify-content:center;gap:10px 24px}
+.deck{flex:1 1 300px;min-width:0}.deck h4{margin:0 0 8px;font:700 17px var(--pix);text-align:center}
+.deck .cards,#hand{display:flex;justify-content:center;align-items:flex-end;min-height:104px;padding:10px 0 0 24px;--fs:13px}
+.deck .cards>*,#hand>*{margin-left:-24px;flex:0 1 auto}
+#move{width:150px;text-align:center;font:500 12px var(--mono);--fs:10px;align-self:center}#move:empty{display:none}
+#move .cd,#move .cb{margin:0 auto 6px;animation:pop .45s ease-out}@keyframes pop{from{transform:translateY(30px) rotate(-14deg) scale(1.6);opacity:0}}
+footer .ctl{flex-basis:100%;justify-content:center}
+#banner{font:700 19px var(--pix);text-transform:none;text-align:center;border:2px solid #000}
+#rules{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:40;padding:12px}#rules li{margin-bottom:8px}#rules .tab button{background:none;border:0;color:#000;cursor:pointer;text-decoration:underline}
+button:focus-visible,input:focus-visible{outline:3px solid var(--or)}
+@media(max-width:600px){.deck .cards,#hand{--fs:10px;min-height:82px}#move{width:100%}footer{max-height:55dvh;overflow:auto}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -101,15 +118,17 @@ body.callview #tbl,body.callview .hand,body.callview #banner{display:none}body.c
  <div class="in">
   <div>
    <h1>OLD<br>MAID</h1>
-   <p>A card game for the whole hostel, played like a video call. Everyone is on camera, everyone is being watched, and whoever ends up holding <a href="#">Daniel</a> loses.</p>
+   <p>A card game for the whole hostel, played like a video call. Everyone is on camera, everyone is being watched, and whoever ends up holding <a href="#">the Old Maid</a> loses.</p>
    <div class="fan" id="fan"></div>
   </div>
   <div class="win">
    <div class="tab"><span>OLD MAID.EXE</span><span>&times;</span></div>
    <div class="bd">
     <label>Callsign (your username)</label><input id="nm" maxlength="12" autocomplete="off" placeholder="RAHUL">
-    <label>Room code (to join a friend)</label><input id="rc" maxlength="4" autocomplete="off" placeholder="ABCD">
-    <div class="row"><button class="pbtn or" id="mk">New room</button><button class="pbtn" id="jn">Join</button></div>
+    <div id="home" class="row col"><button class="pbtn or" id="mk">Create a room</button><button class="pbtn" id="goJoin">Join a room</button></div>
+    <div id="join" hidden><label>Enter room code</label><input id="rc" maxlength="4" autocomplete="off" placeholder="ABCD">
+    <div class="row"><button class="pbtn" id="back">Back</button><button class="pbtn or" id="jn">Join room</button></div></div>
+    <button class="pbtn sm rb">How to play</button>
     <div id="err"></div>
    </div>
   </div>
@@ -119,7 +138,7 @@ body.callview #tbl,body.callview .hand,body.callview #banner{display:none}body.c
 <div id="app" hidden>
  <header>
   <h1>OLD MAID</h1><span class="chip" id="rm" title="Click to copy invite link" style="cursor:pointer">ROOM <b id="rmc"></b> &middot; copy invite</span>
-  <span class="sp"></span><span class="stamp" id="clk"></span><span class="stamp" id="cnt" style="background:var(--rd)"></span>
+  <span class="sp"></span><button class="pbtn sm rb">How to play</button><span class="stamp" id="clk"></span><span class="stamp" id="cnt" style="background:var(--rd)"></span>
  </header>
  <main>
   <div id="banner"></div>
@@ -135,11 +154,13 @@ body.callview #tbl,body.callview .hand,body.callview #banner{display:none}body.c
  </main>
  <aside id="side"><h3>DATA UPDATE</h3><div id="cl"></div><input id="ci" maxlength="200" placeholder="Say something..." autocomplete="off"></aside>
  <footer>
-  <div id="hand"></div>
+  <div class="deck" id="their"><h4></h4><div class="cards"></div></div><div id="move" aria-live="polite"></div><div class="deck"><h4 id="myh">Your cards</h4><div id="hand"></div></div>
   <div class="ctl"><button class="pbtn sm" id="mic">Mic</button><button class="pbtn sm" id="cam">Cam</button><button class="pbtn sm" id="cv">Call view</button><button class="pbtn sm" id="sfx">Sfx</button><button class="pbtn sm" id="cb">Chat</button><button class="pbtn sm" id="lv">Leave</button></div>
  </footer>
 </div>
 
+<div id="rules" hidden><div class="win"><div class="tab"><span>How to play</span><button class="rb">Close</button></div><div class="bd"><ol>
+<li>2 to 8 people. One creates a room and shares the code.</li><li>Anyone shuffles the deck, then the host deals.</li><li>Pairs of the same rank are thrown out automatically.</li><li>Mix your hand, then press Ready.</li><li>On your turn, tap one card back in the other player’s deck. A new pair leaves your hand.</li><li>Empty your hand and you’re safe. You can then watch everyone’s cards.</li><li>Whoever is left holding the Old Maid card loses.</li></ol></div></div></div>
 <div id="res" hidden><div class="win"><div class="tab"><span>OLD MAID IDENTIFIED</span><span>&times;</span></div><div class="bd"><div id="rc2"></div><p id="rt" style="font:700 20px var(--pix);margin:0 0 14px"></p><button class="pbtn" id="rok">OK</button></div></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -172,10 +193,35 @@ const SU = {
   D: '<path d="M50 6L90 50 50 94 10 50z"/>',
   C: '<circle cx="50" cy="32" r="20"/><circle cx="30" cy="62" r="20"/><circle cx="70" cy="62" r="20"/><path d="M42 62h16l5 32H37z"/>'
 };
+const BK = Array.from({length: 8}, (_, i) => {
+  const c = ['#23204f', '#a5222f'][i % 2], p = '#eee5d2', inv = i % 4 < 2, g = inv ? c : p, k = inv ? p : c, n = [8, 12, 16, 6, 24, 10, 4, 18][i];
+  const t = ['<circle cx="6" cy="6" r="4"/><circle cx="0" cy="0" r="2"/>', '<path d="M6 0l6 6-6 6-6-6zM6 3v6M3 6h6"/>', '<path d="M0 6q3-7 6 0t6 0M0 12q3-7 6 0t6 0"/>', '<path d="M0 0l12 12M12 0L0 12"/><circle cx="6" cy="6" r="2"/>'][(i + (i > 3)) % 4];
+  const petals = Array.from({length: n}, (_, j) => `<ellipse cx="50" cy="55" rx="${60 / n + 1}" ry="14" transform="rotate(${j * 360 / n} 50 71)"/>`).join('');
+  return 'url("data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 142"><pattern id="a" width="12" height="12" patternUnits="userSpaceOnUse" fill="none" stroke="${k}">${t}</pattern><rect width="100" height="142" rx="7" fill="${p}"/><rect x="4" y="4" width="92" height="134" rx="4" fill="${g}"/><rect x="9" y="9" width="82" height="124" fill="url(#a)" stroke="${k}" stroke-width="2"/><g fill="${g}" stroke="${k}" stroke-width="1.6"><circle cx="50" cy="71" r="34"/>${petals}<circle cx="50" cy="71" r="7"/></g></svg>`) + '")';
+});
+let BI = {}, seq = 0;
+const back = (id, pick) => { const d = document.createElement('div'); d.className = 'cb' + (pick ? ' pick' : ''); d.style.backgroundImage = BK[BI[id] || 0]; return d; };
+function docks(s, nm) {
+  const mine = s.pl.find(p => p.id === me), play = s.phase === 'play', watch = !mine || (play && !s.hand.length);
+  const top = !play ? null : watch ? s.turn : s.turn === me ? s.target : s.turn;
+  const strip = (box, id) => {
+    box.innerHTML = ''; const p = s.pl.find(x => x.id === id); if (!p) return;
+    const faces = s.hands && s.hands[id], pick = play && s.turn === me && s.target === id;
+    for (let k = 0; k < p.n; k++) { if (faces) box.insertAdjacentHTML('beforeend', cardHTML(faces[k])); else { const d = back(id, pick); if (pick) d.onclick = () => send({t: 'draw', i: k}); box.appendChild(d); } }
+  };
+  const th = $('#their'); th.hidden = !top; strip(th.querySelector('.cards'), top);
+  th.querySelector('h4').textContent = !top ? '' : s.turn === me ? 'Tap a card from ' + nm(top) : nm(top) + (watch ? ' is drawing' : '’s cards');
+  if (watch && play) { $('#myh').textContent = nm(s.target) + ' is being drawn from'; strip($('#hand'), s.target); }
+  else { $('#myh').textContent = 'Your cards'; $('#hand').innerHTML = s.hand.map(c => cardHTML(c)).join(''); }
+  const L = s.last, m = $('#move');
+  if (!L) m.innerHTML = '';
+  else if (L.n !== seq) { m.innerHTML = L.c ? cardHTML(L.c) : ''; if (!L.c) m.appendChild(back(L.from)); m.appendChild(document.createTextNode(nm(L.to) + ' took a card from ' + nm(L.from) + (L.m ? '. Pair!' : ''))); }
+  seq = L ? L.n : 0;
+}
 const BL = {S: '#2a2fd0', C: '#2fa36b', H: '#ff7a3d', D: '#ffc21a'};
 function cardHTML(c, cls) {
   cls = cls || '';
-  if (c === 'XO') return `<div class="cd dan ${cls}"><i>DAN</i><img src="daniel.jpg" alt=""><b>OLD MAID</b><i class="b">DAN</i></div>`;
+  if (c === 'XO') return `<img class="cd om ${cls}" src="oldmaid.png" alt="Old Maid">`;
   const r = c[0] === 'T' ? '10' : c[0], s = c[1], red = 'HD'.includes(s), ink = red ? '#d3201a' : '#14110f';
   const mid = 'JQK'.includes(r) ? `<text x="50" y="74" font-size="74" text-anchor="middle" font-family="Caveat Brush" fill="${ink}" stroke="#f4ecd6" stroke-width="4" paint-order="stroke">${r}</text>` : `<g fill="${ink}" stroke="#f4ecd6" stroke-width="4" stroke-linejoin="round">${SU[s]}</g>`;
   return `<div class="cd ${red ? 'r' : ''} ${cls}"><i>${r}</i><svg viewBox="0 0 100 100"><ellipse cx="50" cy="50" rx="46" ry="41" fill="${BL[s]}" transform="rotate(-9 50 50)"/>${mid}</svg><i class="b">${r}</i></div>`;
@@ -185,6 +231,10 @@ $('#fan').innerHTML = ['AC', 'QH', 'XO'].map(c => cardHTML(c)).join('');
 /* ====== joining ====== */
 const err = t => $('#err').textContent = t;
 $('#rc').value = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+const menu = j => { $('#join').hidden = !j; $('#home').hidden = j; err(''); };
+$('#goJoin').onclick = () => { menu(true); $('#rc').focus(); }; $('#back').onclick = () => menu(false);
+if ($('#rc').value) menu(true);
+document.querySelectorAll('.rb').forEach(b => b.onclick = () => $('#rules').hidden = !$('#rules').hidden);
 $('#mk').onclick = () => enter(true); $('#jn').onclick = () => enter(false);
 function fake() {
   const c = document.createElement('canvas'); c.width = 320; c.height = 180; const x = c.getContext('2d');
@@ -234,7 +284,7 @@ const pidOf = c => c.peer.slice(('om-' + code + '-').length);
 function onGuest(c, m) {
   const pid = pidOf(c);
   if (m.t === 'hello') {
-    if (!G.p[pid] && G.all().length >= 16) return snd(c, {t: 'err', msg: 'ROOM FULL'});
+    if (!G.p[pid] && G.all().length >= 8) return snd(c, {t: 'err', msg: 'ROOM FULL'});
     G.add(pid, m.name, m.cam); conns[pid] = c;
     snd(c, {t: 'peers', list: Object.keys(G.p).filter(i => i !== pid)}); bc();
   } else if (G.p[pid]) apply(pid, m);
@@ -315,29 +365,19 @@ function render(s) {
     T.el.querySelector('.st').textContent = stat;
     T.feed.querySelector('.inf').textContent = ['NAME: ' + p.name, 'ID: ' + (hid(p.id) % 9000000 + 1000000), 'FACE CARD: ' + (p.cam ? 'ACCEPTED' : 'NO CAMERA'), 'STATUS: ' + stat].join('\n');
     const stp = T.feed.querySelector('.stp'); stp.textContent = p.off ? 'RECONNECTING' : lose ? 'OLD MAID' : out ? 'SAFE' : ''; stp.classList.toggle('bad', lose || p.off);
-    // hand strip under each feed: backs for opponents, faces for people who are out / watching
-    T.hand.innerHTML = '';
-    if (p.id !== me) {
-      const faces = s.hands && s.hands[p.id], pick = s.phase === 'play' && s.turn === me && s.target === p.id;
-      for (let k = 0; k < p.n; k++) {
-        const d = document.createElement('div');
-        if (faces) { d.innerHTML = cardHTML(faces[k]); d.style.display = 'contents'; }
-        else { d.className = 'cb' + (pick ? ' pick' : ''); if (pick) d.onclick = () => send({t: 'draw', i: k}); }
-        T.hand.appendChild(d);
-      }
-    }
-  });
+    });
   // banner
   const b = $('#banner'); b.className = '';
   const iAmSpec = s.sp.some(p => p.id === me);
   if (s.phase === 'lobby') b.textContent = 'AT THE TABLE // SHUFFLE THE DECK, THEN ' + (s.host === me ? 'DEAL WHEN EVERYONE IS READY' : 'WAIT FOR THE HOST TO DEAL') + ' // ' + s.pl.length + ' PLAYERS';
   else if (s.phase === 'arrange') b.textContent = 'ARRANGE YOUR HAND // ' + s.pl.filter(p => p.ready).length + '/' + s.pl.length + ' READY';
   else if (s.phase === 'play') { if (s.turn === me) { b.textContent = 'YOUR MOVE // TAKE A CARD FROM ' + nm(s.target); b.className = 'me'; } else b.textContent = nm(s.turn) + ' IS TAKING A CARD FROM ' + nm(s.target); }
-  else b.textContent = s.loser ? nm(s.loser) + ' IS STUCK WITH DANIEL // ROUND OVER' : 'ROUND OVER';
+  else b.textContent = s.loser ? nm(s.loser) + ' IS THE OLD MAID // ROUND OVER' : 'ROUND OVER';
   if (iAmSpec) b.textContent = 'WATCHING // ' + b.textContent; else if (s.ghost) b.textContent = 'YOU ARE SAFE - WATCHING // ' + b.textContent;
-  $('#cnt').textContent = String(av.length).padStart(2, '0') + '/16';
+  $('#cnt').textContent = String(av.length).padStart(2, '0') + '/08';
   // table
-  $('#stack').innerHTML = s.phase === 'lobby' ? '<div class="cb"></div><div class="cb"></div><div class="cb"></div>' : '';
+  $('#stack').innerHTML = s.phase === 'lobby' ? '<div class="cb"></div>'.repeat(3) : '';
+  $('#stack').querySelectorAll('.cb').forEach(d => d.style.backgroundImage = BK[0]);
   $('#dk').textContent = s.phase === 'lobby' ? 'DECK 53' + (s.sh ? ' // SHUFFLED ' + s.sh + 'X BY ' + s.by : '') : 'ROUND ' + s.round;
   $('#dpile').innerHTML = s.disc.map(c => cardHTML(c)).join('');
   $('#dn').textContent = 'MATCHED ' + s.dn;
@@ -348,11 +388,11 @@ function render(s) {
   $('#bHand').hidden = !(mine && (s.phase === 'arrange' || s.phase === 'play') && s.hand.length > 1);
   $('#bReady').hidden = !(mine && s.phase === 'arrange' && !mine.ready);
   $('#bNew').hidden = !(s.phase === 'over' && s.host === me);
-  $('#hand').innerHTML = s.hand.map(c => cardHTML(c)).join('');
+  BI = Object.fromEntries(s.pl.map((p, i) => [p.id, i])); docks(s, nm);
   // result window
   if (s.phase === 'over' && s.round !== seenRound) {
     $('#res').hidden = false;
-    $('#rc2').innerHTML = cardHTML('XO'); $('#rt').textContent = s.loser ? (s.loser === me ? 'YOU ARE STUCK WITH DANIEL' : nm(s.loser) + ' IS STUCK WITH DANIEL') : 'ROUND OVER';
+    $('#rc2').innerHTML = cardHTML('XO'); $('#rt').textContent = s.loser ? (s.loser === me ? 'YOU ARE THE OLD MAID' : nm(s.loser) + ' IS THE OLD MAID') : 'ROUND OVER';
   }
   if (s.phase !== 'over') $('#res').hidden = true;
 }
