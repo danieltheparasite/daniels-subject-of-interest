@@ -25,7 +25,7 @@
 
     free(c, id) { // every player gets their own color
       const used = Object.keys(this.p).filter(i => i !== id).map(i => this.p[i].color);
-      return Number.isInteger(c) && c >= 0 && c < 8 && !used.includes(c) ? c : [0, 1, 2, 3, 4, 5, 6, 7].find(i => !used.includes(i)) || 0;
+      return Number.isInteger(c) && c >= 0 && c < 24 && !used.includes(c) ? c : [...Array(24).keys()].find(i => !used.includes(i)) || 0;
     }
     setColor(id, c) { const p = this.p[id]; if (p && this.free(c, id) === c) p.color = c; }
     add(id, name, cam, color) {
