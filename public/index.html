@@ -167,11 +167,14 @@ aside{border:3px solid var(--palm);border-radius:10px;overflow:hidden}aside h3{b
 // STUN finds a direct route. TURN relays the video when a network blocks direct connections (mobile data, college wifi, CGNAT).
 // Players on different networks need a working TURN server or their video stays black. The two shared relays below are free
 // and best-effort. For reliable play, paste your free metered.ca credentials URL between the quotes:
-const TURN_URL = ''; // e.g. https://YOURAPP.metered.live/api/v1/turn/credentials?apiKey=YOUR_KEY
-const ICE = (window.OM_CONFIG && window.OM_CONFIG.ice) || [{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']},
-  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'], username:'peerjs', credential:'peerjsp'},
-  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turns:openrelay.metered.ca:443?transport=tcp'], username:'openrelayproject', credential:'openrelayproject'}];
-const iceReady = TURN_URL ? fetch(TURN_URL).then(r => r.json()).then(list => { if (Array.isArray(list)) ICE.push(...list); }).catch(() => {}) : Promise.resolve();
+const TURN_URL = 'https://daniels-subject-of-interest.metered.live/api/v1/turn/credentials?apiKey=ff7f9d01c518d9140f9232ba4b9c315b94ac';
+const ICE = (window.OM_CONFIG && window.OM_CONFIG.ice) || [
+  {urls: ['stun:stun.relay.metered.ca:80', 'stun:stun.l.google.com:19302']},
+  {urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'],
+   username: '38ecd94239cfe41d809b07bd', credential: 'fAS4vvpTOOgjxWji'}]; // our own metered.ca relay
+const iceReady = !TURN_URL ? Promise.resolve() : Promise.race([ // never hold up joining for more than 4s
+  fetch(TURN_URL).then(r => r.json()).then(list => { if (Array.isArray(list) && list.length) ICE.splice(0, ICE.length, ...list); }).catch(() => {}),
+  new Promise(done => setTimeout(done, 4000))]); // if the URL fails, the built-in servers above are used
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
 
