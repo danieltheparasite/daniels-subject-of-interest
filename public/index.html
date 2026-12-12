@@ -139,12 +139,17 @@ aside h3{font:700 13px var(--px)}#cl,#ci{font:400 18px var(--ui)}#cl b{color:var
 <div id="res" hidden><div class="win"><div class="tab"><span>Subject identified</span><span>&times;</span></div><div class="bd"><div id="rc2"></div><p id="rt" style="font:700 20px var(--pix);margin:0 0 14px"></p><button class="pbtn" id="rok">OK</button></div></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="game.js"></script>
 <script>
 'use strict';
 /* ====== SETTINGS ====== */
-// Free STUN only. If some friends can't see each other, add a TURN server here (e.g. a free one from metered.ca "Open Relay").
-const ICE = [{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}];
+// STUN finds a direct route. TURN relays the game when a network blocks direct connections.
+// For reliable play, paste your free metered.ca credentials URL between the quotes:
+const TURN_URL = ''; // e.g. https://YOURAPP.metered.live/api/v1/turn/credentials?apiKey=YOUR_KEY
+const ICE = [{urls:'stun:stun.l.google.com:19302'},
+  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'], username:'peerjs', credential:'peerjsp'}]; // shared backup relay
+const iceReady = TURN_URL ? fetch(TURN_URL).then(r => r.json()).then(list => { if (Array.isArray(list)) ICE.push(...list); }).catch(() => {}) : Promise.resolve();
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
 
@@ -235,32 +240,38 @@ async function enter(create) {
   try { local = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 480}, height: {ideal: 270}, frameRate: {ideal: 20, max: 24}}, audio: {echoCancellation: true, noiseSuppression: true}}); hasCam = true; }
   catch (e) { local = fake(); hasCam = false; }
   isHost = create; me = create ? 'host' : (sessionStorage.om_pid || (sessionStorage.om_pid = rid(6)));
-  err('CONNECTING...'); create ? startHost() : startGuest();
+  err('CONNECTING...'); await iceReady; create ? startHost() : startGuest();
+  setTimeout(() => { if (!entered) err('NO REPLY. CHECK THE ROOM CODE AND THAT THE HOST HAS THE GAME OPEN.'); }, 12000);
+}
+/* Game messages go through a public relay (works even when devices can't reach each other). Video stays device to device. */
+const BROKER = 'wss://broker.emqx.io:8084/mqtt';
+let mq;
+const topic = t => 'dsoi-v9/' + code + '/' + t;
+const pub = (t, o) => { if (mq) mq.publish(topic(t), JSON.stringify(o)); };
+function link(subs, will, onMsg, onUp) {
+  if (mq) mq.end(true);
+  mq = mqtt.connect(BROKER, {clientId: 'dsoi-' + rid(10), keepalive: 20, reconnectPeriod: 2000, will: {topic: topic(will[0]), payload: JSON.stringify(will[1])}});
+  mq.on('connect', () => mq.subscribe(subs.map(topic), e => { if (!e) onUp(); }));
+  mq.on('message', (t, raw) => { let m; try { m = JSON.parse(raw); } catch (e) { return; } onMsg(m); });
+}
+function video(id) { // optional: if this fails the card game still runs
+  if (peer) peer.destroy();
+  peer = new Peer(id, {config: {iceServers: ICE}});
+  peer.on('call', answer); peer.on('error', e => console.warn('video:', e.type));
 }
 function startHost() {
   code = Array.from({length: 4}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('');
-  if (peer) peer.destroy();
-  peer = new Peer('om-' + code, {config: {iceServers: ICE}});
-  peer.on('error', e => { if (e.type === 'unavailable-id') startHost(); else err('CONNECTION ERROR: ' + e.type); });
-  peer.on('open', () => { G = new Game(); G.add('host', name, hasCam, myColor); enterRoom(); bc(); });
-  peer.on('connection', c => { c.on('data', m => onGuest(c, m)); c.on('close', () => gone(c)); });
-  peer.on('call', answer);
+  G = new Game(); G.add('host', name, hasCam, myColor); video('om-' + code);
+  const links = {};
+  link(['host'], ['p/all', {t: 'hostgone'}], ({from, m}) => {
+    const c = links[from] = links[from] || {open: true, peer: 'om-' + code + '-' + from, send: o => pub('p/' + from, o), close() {}};
+    if (m.t === 'gone') gone(c); else onGuest(c, m);
+  }, () => { enterRoom(); bc(); });
 }
 function startGuest() {
-  if (peer) peer.destroy();
-  peer = new Peer('om-' + code + '-' + me, {config: {iceServers: ICE}});
-  peer.on('error', e => {
-    if (e.type === 'peer-unavailable') { err('NO SUCH ROOM'); peer.destroy(); }
-    else if (e.type === 'unavailable-id' && retry++ < 8) setTimeout(startGuest, 2000);
-    else err('CONNECTION ERROR: ' + e.type);
-  });
-  peer.on('open', () => {
-    hostConn = peer.connect('om-' + code, {reliable: true});
-    hostConn.on('open', () => { retry = 0; snd(hostConn, {t: 'hello', name, cam: hasCam, color: myColor}); });
-    hostConn.on('data', onHostMsg);
-    hostConn.on('close', () => { if (S) { $('#banner').textContent = 'HOST LEFT THE CALL - GAME OVER. REFRESH TO START AGAIN.'; } });
-  });
-  peer.on('call', answer);
+  video('om-' + code + '-' + me);
+  hostConn = {open: true, send: m => pub('host', {from: me, m})};
+  link(['p/' + me, 'p/all'], ['host', {from: me, m: {t: 'gone'}}], onHostMsg, () => snd(hostConn, {t: 'hello', name, cam: hasCam, color: myColor}));
 }
 /* ---- host side ---- */
 const pidOf = c => c.peer.slice(('om-' + code + '-').length);
@@ -300,8 +311,9 @@ function onHostMsg(m) {
   else if (m.t === 'chat') addChat(m.name, m.from, m.text);
   else if (m.t === 'box') setBox(m.from, m.b);
   else if (m.t === 'err') { err(m.msg); }
+  else if (m.t === 'hostgone') { if (S) $('#banner').textContent = 'The host lost connection'; }
 }
-function callPeer(pid) { if (pid === me) return; hook(pid, peer.call(peerId(pid), local, {metadata: {pid: me}})); }
+function callPeer(pid) { if (pid === me) return; const go = () => { const c = peer.call(peerId(pid), local, {metadata: {pid: me}}); if (c) hook(pid, c); }; if (peer.open) go(); else peer.once('open', go); }
 function answer(c) { const pid = c.metadata && c.metadata.pid; c.answer(local); if (pid) hook(pid, c); }
 function hook(pid, c) {
   if (calls[pid] && calls[pid] !== c) { try { calls[pid].close(); } catch (e) {} }
@@ -452,7 +464,7 @@ async function initTrack() {
     try { det = await m.FaceDetector.createFromOptions(fs, {baseOptions: {modelAssetPath: MODEL, delegate: 'GPU'}, runningMode: 'VIDEO'}); }
     catch (e) { det = await m.FaceDetector.createFromOptions(fs, {baseOptions: {modelAssetPath: MODEL}, runningMode: 'VIDEO'}); }
   } catch (e) { det = null; }
-  setInterval(trackStep, 90);
+  setInterval(trackStep, 300);
 }
 function trackStep() {
   const T = tiles[me]; if (!T || !local) return;
