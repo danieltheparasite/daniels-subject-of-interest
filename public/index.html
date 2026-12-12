@@ -138,25 +138,27 @@ aside h3{font:700 13px var(--px)}#cl,#ci{font:400 18px var(--ui)}#cl b{color:var
 <li>2 to 8 people. One creates a room and shares the code.</li><li>Anyone shuffles the deck, then the host deals.</li><li>Pairs of the same rank are thrown out automatically.</li><li>Mix your hand, then press Ready.</li><li>On your turn, tap one card back in the other player’s deck. A new pair leaves your hand.</li><li>Empty your hand and you’re safe. You can then watch everyone’s cards.</li><li>Whoever is left holding the card is the subject of interest and loses.</li></ol></div></div></div>
 <div id="res" hidden><div class="win"><div class="tab"><span>Subject identified</span><span>&times;</span></div><div class="bd"><div id="rc2"></div><p id="rt" style="font:700 20px var(--pix);margin:0 0 14px"></p><button class="pbtn" id="rok">OK</button></div></div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="vendor/mqtt.min.js"></script>
 <script src="game.js"></script>
+<script src="net.js"></script>
 <script>
 'use strict';
 /* ====== SETTINGS ====== */
-// STUN finds a direct route. TURN relays the game when a network blocks direct connections.
-// For reliable play, paste your free metered.ca credentials URL between the quotes:
+// STUN finds a direct route. TURN relays the video when a network blocks direct connections (mobile data, college wifi, CGNAT).
+// Players on different networks need a working TURN server or their video stays black. The two shared relays below are free
+// and best-effort. For reliable play, paste your free metered.ca credentials URL between the quotes:
 const TURN_URL = ''; // e.g. https://YOURAPP.metered.live/api/v1/turn/credentials?apiKey=YOUR_KEY
-const ICE = [{urls:'stun:stun.l.google.com:19302'},
-  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'], username:'peerjs', credential:'peerjsp'}]; // shared backup relay
+const ICE = (window.OM_CONFIG && window.OM_CONFIG.ice) || [{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']},
+  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'], username:'peerjs', credential:'peerjsp'},
+  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turns:openrelay.metered.ca:443?transport=tcp'], username:'openrelayproject', credential:'openrelayproject'}];
 const iceReady = TURN_URL ? fetch(TURN_URL).then(r => r.json()).then(list => { if (Array.isArray(list)) ICE.push(...list); }).catch(() => {}) : Promise.resolve();
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
 
 const $ = s => document.querySelector(s);
 const rid = n => Array.from({length:n}, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random()*31)]).join('');
-let me, name, code, isHost = false, peer, hostConn, G, S, local, hasCam = false, det = null, retry = 0;
-let conns = {}, calls = {}, streams = {}, tiles = {}, boxes = {}, unread = 0, sfxOn = true, ac, lastLog = '', wasMine = false, seenRound = 0, frame = 0;
+let me, name, code, isHost = false, G, S, local, hasCam = false, det = null, retry = 0;
+let streams = {}, tiles = {}, boxes = {}, unread = 0, sfxOn = true, ac, lastLog = '', wasMine = false, seenRound = 0, frame = 0;
 const peerId = p => p === 'host' ? 'om-' + code : 'om-' + code + '-' + p;
 const hid = id => { let h = 7; for (const c of id) h = (h * 131 + c.charCodeAt(0)) >>> 0; return h; };
 const tag = id => '#' + hid(id).toString(36).toUpperCase().slice(0, 6);
@@ -243,58 +245,84 @@ async function enter(create) {
   err('CONNECTING...'); await iceReady; create ? startHost() : startGuest();
   setTimeout(() => { if (!entered) sessionStorage.removeItem('om_s'), err('NO REPLY. CHECK THE ROOM CODE AND THAT THE HOST HAS THE GAME OPEN.'); }, 12000);
 }
-/* Game messages go through a public relay (works even when devices can't reach each other). Video stays device to device. */
-const BROKER = 'wss://broker.emqx.io:8084/mqtt';
-let mq;
-const topic = t => 'dsoi-v9/' + code + '/' + t;
-const pub = (t, o) => { if (mq) mq.publish(topic(t), JSON.stringify(o)); };
-function link(subs, will, onMsg, onUp) {
-  if (mq) mq.end(true);
-  mq = mqtt.connect(BROKER, {clientId: 'dsoi-' + rid(10), keepalive: 20, reconnectPeriod: 2000, will: {topic: topic(will[0]), payload: JSON.stringify(will[1])}});
-  mq.on('connect', () => mq.subscribe(subs.map(topic), e => { if (!e) onUp(); }));
-  mq.on('message', (t, raw) => { let m; try { m = JSON.parse(raw); } catch (e) { return; } onMsg(m); });
+/* ====== network ======
+   The host's browser is the referee. Everyone else sends it commands and gets back numbered snapshots of the table.
+   Messages travel over a direct WebRTC channel when one is open (fast) and over the public MQTT broker otherwise (fallback).
+   Nothing here relies on a message arriving: snapshots are versioned, commands are numbered, acknowledged and re-sent,
+   and a 2-second heartbeat repairs anything that was lost, so every screen converges on the same table. */
+let NET, epoch = 0, ver = 0, hostSeen = 0, busUp = false, gv = 0;
+const sid = rid(5);                       // tells this page load apart from the one before a refresh
+const guests = {};                        // host only: pid -> {seen, will, ack, done}
+const lstate = {};                        // pid -> state of the video link
+const newer = m => m.e > epoch || (m.e === epoch && m.v > ver);
+function open(host) {
+  NET = OMNet.create({
+    room: code, me, local, ice: ICE,
+    willTo: host ? 'all' : 'host', will: host ? {t: 'hostgone'} : {t: 'gone', sid, w: 1},
+    onMsg: (from, m) => m.t === 'box' ? setBox(from, m.b) : host ? hostIn(from, m) : guestIn(from, m),
+    onStream: (pid, s) => { if (s) streams[pid] = s; else delete streams[pid]; attach(pid); },
+    onLink: (pid, st) => { lstate[pid] = st; attach(pid); },
+    onBus: ok => { busUp = ok; if (ok) { if (host) { enterRoom(); bc(); NET.bus('all', {t: 'rehello'}, 0); } else hello(); } else if (S) $('#banner').textContent = 'Connection lost. Reconnecting...'; }
+  });
 }
-function video(id, onOpen) { // optional: if this fails the card game still runs
-  if (peer) peer.destroy();
-  peer = new Peer(id, {config: {iceServers: ICE}});
-  peer.on('call', answer); peer.on('open', onOpen);
-  peer.on('error', e => { if (e.type === 'unavailable-id') setTimeout(() => video(id, onOpen), 3000); }); // just refreshed: old id not released yet
-}
-const sid = rid(5); // tells this page load apart from the one before a refresh
 function startHost() {
   const old = resume && sessionStorage.om_game;
-  if (old) { code = resume.code; G = Object.assign(new Game(), JSON.parse(old)); }
+  if (old) { code = resume.code; G = Object.assign(new Game(), JSON.parse(old)); Object.keys(G.p).forEach(id => { if (id !== 'host') rec(id); }); }
   else { code = Array.from({length: 4}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join(''); G = new Game(); G.add('host', name, hasCam, myColor); }
-  const links = {}, make = from => links[from] = links[from] || {open: true, peer: 'om-' + code + '-' + from, send: o => pub('p/' + from, o), close() {}};
-  if (old) Object.keys(G.p).forEach(id => { if (id === 'host') return; const c = conns[id] = make(id); G.p[id].to = setTimeout(() => gone(c), 30000); });
-  const call = () => Object.values(conns).forEach(c => c.send({t: 'rehello'}));
-  video('om-' + code, call);
-  link(['host'], ['p/all', {t: 'hostgone'}], ({from, m}) => {
-    const c = make(from);
-    if (m.t === 'hello') c.sid = m.sid;
-    if (m.t !== 'gone') onGuest(c, m); else if (m.sid === c.sid) gone(c);
-  }, () => { enterRoom(); bc(); call(); });
+  epoch = Date.now();
+  open(true);
+  setInterval(() => NET.bus('all', {t: 'hb', e: epoch, v: ver}, 0), 1000);      // heartbeat: tells everyone which snapshot is current
+  setInterval(watchGuests, 1000);
 }
-const hello = () => snd(hostConn, {t: 'hello', name, cam: hasCam, color: myColor, sid});
 function startGuest() {
-  hostConn = {open: true, send: m => pub('host', {from: me, m})};
-  video('om-' + code + '-' + me, () => { if (S) hello(); });
-  link(['p/' + me, 'p/all'], ['host', {from: me, m: {t: 'gone', sid}}], onHostMsg, hello);
+  open(false);
+  setInterval(() => { // ping carries the snapshot number we hold: if we're behind, the host re-sends it straight away
+    if (!busUp) return; const t = Date.now();
+    if (!S) return hello();
+    NET.bus('host', {t: 'ping', e: epoch, v: ver}, 0);
+    if (t - hostSeen > 7000) { $('#banner').textContent = 'Host unreachable. Reconnecting...'; hello(); }
+  }, 1000);
+  setInterval(() => { if (!S && busUp) hello(); resend(); }, 250);
 }
+let leaving = false;
+const hello = () => !leaving && NET && NET.bus('host', {t: 'hello', name, cam: hasCam, color: myColor, sid, qn}, 1);
+
 /* ---- host side ---- */
-const pidOf = c => c.peer.slice(('om-' + code + '-').length);
-function onGuest(c, m) {
-  const pid = pidOf(c);
-  if (m.t === 'hello') {
-    if (!G.p[pid] && G.all().length >= 8) return snd(c, {t: 'err', msg: 'ROOM FULL'});
-    G.add(pid, m.name, m.cam, m.color); conns[pid] = c;
-    snd(c, {t: 'peers', list: Object.keys(G.p).filter(i => i !== pid)}); bc();
-  } else if (G.p[pid]) apply(pid, m);
+const rec = pid => guests[pid] || (guests[pid] = {seen: Date.now(), will: 0, ack: null, done: new Set(), sid: ''});
+function toGuest(pid) {
+  const r = guests[pid]; if (!G.p[pid] || !r) return;
+  const m = {t: 'state', e: epoch, v: ver, ack: r.ack, s: G.view(pid)};
+  if (NET.send(pid, m, 0) === 'bus') setTimeout(() => { if (ver === m.v && G.p[pid]) NET.bus(pid, m, 0); }, 300); // broker path: say it twice (the guest ignores the repeat if it already has it)
 }
-function gone(c) {
-  const pid = pidOf(c); if (conns[pid] !== c || !G.p[pid]) return;
-  G.setOff(pid, true); bc();
-  G.p[pid].to = setTimeout(() => { if (G.p[pid] && G.p[pid].off) { G.leave(pid); delete conns[pid]; bc(); } }, 120000); // 2 minutes to reconnect
+function hostIn(from, m) {
+  if (from === 'host') return;
+  const r = rec(from); r.seen = Date.now();
+  if (m.t === 'hello') {
+    if (!G.p[from] && G.all().length >= 8) return NET.bus(from, {t: 'err', msg: 'ROOM FULL'}, 1);
+    G.add(from, m.name, m.cam, m.color); r.will = 0;
+    if (r.sid !== m.sid || r.ack == null) { r.sid = m.sid; r.ack = m.qn | 0; r.done = new Set(); } // a new page load restarts its command numbering
+    return bc();
+  }
+  if (!G.p[from]) return NET.bus(from, {t: 'rehello'}, 1);       // the host doesn't know you (it restarted): introduce yourself again
+  if (m.t === 'gone') { if (m.sid !== r.sid) return; if (m.w) r.will = Date.now(); else r.seen = 0; return; }
+  if (m.t === 'ping') { if (m.e < epoch || (m.e === epoch && m.v < ver)) toGuest(from); return; }
+  if (m.t === 'sync') return toGuest(from);
+  if (typeof m.q === 'number') {                                 // a numbered command: run it exactly once
+    if (r.ack == null) r.ack = m.q - 1;
+    if (m.q <= r.ack || r.done.has(m.q)) return toGuest(from); // a repeat: just re-send the acknowledgement
+    r.done.add(m.q); while (r.done.has(r.ack + 1)) { r.ack++; r.done.delete(r.ack); }
+  }
+  apply(from, m);
+}
+function watchGuests() { // who is really here? silence for 7 seconds means gone; a message from them brings them back
+  const t = Date.now(); let ch = false;
+  for (const pid in guests) {
+    const r = guests[pid], p = G.p[pid]; if (!p) continue;
+    const dead = t - r.seen > 7000 || (r.will && r.seen < r.will && t - r.will > 2500);
+    if (dead && !p.off) { G.setOff(pid, true); p.to = setTimeout(() => { if (G.p[pid] && G.p[pid].off) { G.leave(pid); delete guests[pid]; bc(); } }, 120000); ch = true; }
+    else if (!dead && p.off) { p.off = false; clearTimeout(p.to); ch = true; }
+  }
+  if (ch) bc();
 }
 function apply(pid, m) {
   if (m.t === 'shuffle') G.shuffleDeck(pid, m.seed);
@@ -305,30 +333,43 @@ function apply(pid, m) {
   else if (m.t === 'color') G.setColor(pid, m.c);
   else if (m.t === 'draw') G.draw(pid, m.i);
   else if (m.t === 'chat') { const x = String(m.text || '').trim().slice(0, 200); if (x) relay({t: 'chat', from: pid, name: G.p[pid].name, text: x}); return; }
-  else if (m.t === 'box') { relay({t: 'box', from: pid, b: m.b}, pid); return; }
-  else if (m.t === 'bye') { G.leave(pid); if (conns[pid]) { try { conns[pid].close(); } catch (e) {} delete conns[pid]; } }
+  else if (m.t === 'bye') { G.leave(pid); delete guests[pid]; }
   bc();
 }
-function bc() { try { sessionStorage.om_game = JSON.stringify(G, (k, v) => k === 'to' && typeof v !== 'string' ? undefined : v); } catch (e) {} for (const pid in conns) snd(conns[pid], {t: 'state', s: G.view(pid)}); render(G.view('host')); }
-function relay(m, except) { for (const pid in conns) if (pid !== except) snd(conns[pid], m); if (except !== 'host') onHostMsg(m); }
-const send = m => isHost ? apply('host', m) : snd(hostConn, m);
-/* ---- everyone ---- */
-function onHostMsg(m) {
-  if (m.t === 'state') render(m.s);
-  else if (m.t === 'peers') { enterRoom(); m.list.forEach(callPeer); }
-  else if (m.t === 'chat') addChat(m.name, m.from, m.text);
-  else if (m.t === 'box') setBox(m.from, m.b);
-  else if (m.t === 'err') { err(m.msg); }
-  else if (m.t === 'rehello') hello();
-  else if (m.t === 'hostgone') { if (S) $('#banner').textContent = 'Host disconnected. Waiting for them to come back'; }
+let bcq = false, saveT = 0;
+function bc() { if (!bcq) { bcq = true; queueMicrotask(pushAll); } } // many changes in one tick -> one snapshot
+function pushAll() {
+  bcq = false; ver++;
+  for (const pid in guests) toGuest(pid);
+  renderNow(G.view('host'));
+  clearTimeout(saveT); saveT = setTimeout(save, 400);
 }
-function callPeer(pid) { if (pid === me) return; const go = () => { const c = peer.call(peerId(pid), local, {metadata: {pid: me}}); if (c) hook(pid, c); }; if (peer.open) go(); else peer.once('open', go); }
-function answer(c) { const pid = c.metadata && c.metadata.pid; c.answer(local); if (pid) hook(pid, c); }
-function hook(pid, c) {
-  if (calls[pid] && calls[pid] !== c) { try { calls[pid].close(); } catch (e) {} }
-  calls[pid] = c;
-  c.on('stream', s => { streams[pid] = s; attach(pid); });
-  c.on('close', () => { if (calls[pid] === c) { delete calls[pid]; delete streams[pid]; attach(pid); } });
+function save() { try { sessionStorage.om_game = JSON.stringify(G, (k, v) => k === 'to' && typeof v !== 'string' ? undefined : v); } catch (e) {} }
+addEventListener('pagehide', () => { if (isHost) save(); else if (NET) NET.bus('host', {t: 'gone', sid}, 0); });
+function relay(m) { for (const pid in guests) if (G.p[pid]) NET.send(pid, m, 1); addChat(m.name, m.from, m.text); }
+
+/* ---- guest side ---- */
+let qn = 0; const pend = {};
+function send(m) {
+  if (isHost) return apply('host', m);
+  m.q = ++qn; pend[m.q] = {m, t: Date.now(), n: 0}; NET.send('host', m, 1);
+}
+function resend() { // commands the host hasn't acknowledged are sent again, over the broker, until it has
+  const t = Date.now();
+  for (const q in pend) { const p = pend[q]; if (t - p.t > 8000) delete pend[q]; else if (t - p.t > 400 * (p.n + 1)) { p.n++; NET.bus('host', p.m, 1); } }
+}
+function guestIn(from, m) {
+  if (from !== 'host' || leaving) return;
+  hostSeen = Date.now();
+  if (m.t === 'state') {
+    for (const q in pend) if (+q <= m.ack) delete pend[q];
+    if (newer(m)) { epoch = m.e; ver = m.v; render(m.s); }
+  }
+  else if (m.t === 'hb') { if (newer(m)) NET.send('host', {t: 'sync'}, 0); }
+  else if (m.t === 'chat') addChat(m.name, m.from, m.text);
+  else if (m.t === 'err') err(m.msg);
+  else if (m.t === 'rehello') hello();
+  else if (m.t === 'hostgone') { hostSeen = Math.min(hostSeen, Date.now() - 5000); }
 }
 
 /* ====== room UI ====== */
@@ -339,16 +380,25 @@ function mkTile(pid) {
   t.innerHTML = `<div class="cap"><span class="n"></span><span class="chip st"></span></div><div class="feed"><video playsinline autoplay></video><canvas class="ins" width="96" height="96"></canvas><svg class="ln"><line/></svg><div class="bx f"><b></b></div><div class="bx t"><b></b><u></u></div><div class="fr"></div><span class="cam"></span><span class="tc"></span><pre class="inf"></pre><div class="ns">NO SIGNAL</div><div class="stp"></div></div><div class="hand"></div>`;
   $('#wall').appendChild(t);
   const T = tiles[pid] = {el: t, feed: t.querySelector('.feed'), v: t.querySelector('video'), ins: t.querySelector('.ins'), ln: t.querySelector('line'), f: t.querySelector('.bx.f'), t: t.querySelector('.bx.t'), hand: t.querySelector('.hand')};
-  T.v.muted = pid === me; attach(pid); return T;
+  T.v.muted = pid === me; T.v.onloadedmetadata = () => kick(T.v, pid === me); attach(pid); return T;
 }
+const LBL = {new: 'CONNECTING', connecting: 'CONNECTING', disconnected: 'RECONNECTING', failed: 'RETRYING'};
+const muted = new Set();
+function kick(v, own) { // browsers may refuse to autoplay; fall back to muted video and unmute on the next tap
+  const p = v.play(); if (p && p.catch) p.catch(() => { if (!own) { v.muted = true; muted.add(v); } v.play().catch(() => {}); });
+}
+addEventListener('pointerdown', () => { muted.forEach(v => { v.muted = false; }); muted.clear(); for (const k in tiles) if (tiles[k].v.paused) kick(tiles[k].v, k === me); });
 function attach(pid) {
   const T = tiles[pid]; if (!T) return;
   const st = pid === me ? local : streams[pid];
-  if (st && T.v.srcObject !== st) { T.v.srcObject = st; T.v.play().catch(() => {}); }
+  if (st && T.v.srcObject !== st) { T.v.srcObject = st; kick(T.v, pid === me); }
   T.feed.classList.toggle('nosig', !st);
+  T.feed.querySelector('.ns').textContent = pid === me || !LBL[lstate[pid]] ? 'NO SIGNAL' : LBL[lstate[pid]];
 }
-function render(s) {
-  enterRoom();
+let rq = null, rraf = 0; // several snapshots in one frame -> draw only the newest (a hidden tab draws at once so the turn beep still plays)
+function render(s) { rq = s; if (document.hidden) renderNow(rq); else if (!rraf) rraf = requestAnimationFrame(() => { rraf = 0; if (rq) renderNow(rq); }); }
+function renderNow(s) {
+  rq = null; enterRoom();
   const prev = S, lg = s.log[s.log.length - 1] || '';
   if (prev && lg && lg !== lastLog) { (lg.includes('MATCH') ? SFX.match : lg.includes('SHUFFLED') ? SFX.shuf : SFX.draw)(); addChat('', '', lg, true); }
   lastLog = lg;
@@ -357,7 +407,8 @@ function render(s) {
   S = s;
   try { sessionStorage.om_s = JSON.stringify({code, name, host: isHost, color: (s.pl.find(p => p.id === me) || {}).color}); } catch (e) {}
   const av = s.pl.concat(s.sp.map(p => Object.assign({}, p, {spec: 1}))), ids = av.map(p => p.id), nm = id => (av.find(p => p.id === id) || {}).name;
-  for (const id in tiles) if (!ids.includes(id)) { tiles[id].el.remove(); delete tiles[id]; delete boxes[id]; if (calls[id]) { try { calls[id].close(); } catch (e) {} delete calls[id]; } delete streams[id]; }
+  NET && NET.sync(ids);
+  for (const id in tiles) if (!ids.includes(id)) { tiles[id].el.remove(); delete tiles[id]; delete boxes[id]; delete streams[id]; delete lstate[id]; }
   av.forEach((p, i) => {
     const T = tiles[p.id] || mkTile(p.id); attach(p.id);
     T.el.style.order = i; T.el.style.setProperty('--c', COL[p.color]);
@@ -412,7 +463,7 @@ $('#cam').onclick = e => { const v = local.getVideoTracks(); v.forEach(t => t.en
 $('#cv').onclick = () => document.body.classList.toggle('callview');
 $('#sfx').onclick = e => { sfxOn = !sfxOn; e.target.textContent = sfxOn ? 'Sfx' : 'Sfx off'; };
 $('#cb').onclick = () => $('#side').classList.toggle('open');
-$('#lv').onclick = () => { sessionStorage.removeItem('om_s'); send({t: 'bye'}); setTimeout(() => location.href = location.pathname, 150); };
+$('#lv').onclick = () => { sessionStorage.removeItem('om_s'); sessionStorage.removeItem('om_game'); leaving = true; if (!isHost) NET.bus('host', {t: 'bye', q: ++qn}, 1); setTimeout(() => location.href = location.pathname, 300); };
 $('#rm').onclick = () => navigator.clipboard.writeText(location.origin + location.pathname + '?room=' + code).then(() => addChat('', '', 'invite link copied', true)).catch(() => {});
 $('#ci').onkeydown = e => { if (e.key === 'Enter' && e.target.value.trim()) { send({t: 'chat', text: e.target.value}); e.target.value = ''; } };
 function addChat(nm, from, text, sys) {
@@ -482,7 +533,7 @@ function trackStep() {
   let b = null;
   if (det) { try { const d = det.detectForVideo(v, performance.now()).detections[0]; if (d) { const q = d.boundingBox; b = {x: q.originX / v.videoWidth, y: q.originY / v.videoHeight, w: q.width / v.videoWidth, h: q.height / v.videoHeight, s: d.categories[0].score}; } } catch (e) {} }
   else b = {x: .36, y: .16, w: .28, h: .4, s: 0}; // tracker unavailable: fixed box
-  setBox(me, b); send({t: 'box', b});
+  setBox(me, b); NET && NET.bcast({t: 'box', b: b && {x: +b.x.toFixed(3), y: +b.y.toFixed(3), w: +b.w.toFixed(3), h: +b.h.toFixed(3), s: b.s}});
 }
 const put = (el, x, y, w, h) => { el.style.transform = `translate(${x}px,${y}px)`; el.style.width = Math.max(0, w) + 'px'; el.style.height = Math.max(0, h) + 'px'; };
 (function loop() {
