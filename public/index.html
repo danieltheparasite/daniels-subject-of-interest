@@ -241,7 +241,7 @@ async function enter(create) {
   catch (e) { local = fake(); hasCam = false; }
   isHost = create; me = create ? 'host' : (sessionStorage.om_pid || (sessionStorage.om_pid = rid(6)));
   err('CONNECTING...'); await iceReady; create ? startHost() : startGuest();
-  setTimeout(() => { if (!entered) err('NO REPLY. CHECK THE ROOM CODE AND THAT THE HOST HAS THE GAME OPEN.'); }, 12000);
+  setTimeout(() => { if (!entered) sessionStorage.removeItem('om_s'), err('NO REPLY. CHECK THE ROOM CODE AND THAT THE HOST HAS THE GAME OPEN.'); }, 12000);
 }
 /* Game messages go through a public relay (works even when devices can't reach each other). Video stays device to device. */
 const BROKER = 'wss://broker.emqx.io:8084/mqtt';
@@ -254,24 +254,32 @@ function link(subs, will, onMsg, onUp) {
   mq.on('connect', () => mq.subscribe(subs.map(topic), e => { if (!e) onUp(); }));
   mq.on('message', (t, raw) => { let m; try { m = JSON.parse(raw); } catch (e) { return; } onMsg(m); });
 }
-function video(id) { // optional: if this fails the card game still runs
+function video(id, onOpen) { // optional: if this fails the card game still runs
   if (peer) peer.destroy();
   peer = new Peer(id, {config: {iceServers: ICE}});
-  peer.on('call', answer); peer.on('error', e => console.warn('video:', e.type));
+  peer.on('call', answer); peer.on('open', onOpen);
+  peer.on('error', e => { if (e.type === 'unavailable-id') setTimeout(() => video(id, onOpen), 3000); }); // just refreshed: old id not released yet
 }
+const sid = rid(5); // tells this page load apart from the one before a refresh
 function startHost() {
-  code = Array.from({length: 4}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('');
-  G = new Game(); G.add('host', name, hasCam, myColor); video('om-' + code);
-  const links = {};
+  const old = resume && sessionStorage.om_game;
+  if (old) { code = resume.code; G = Object.assign(new Game(), JSON.parse(old)); }
+  else { code = Array.from({length: 4}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join(''); G = new Game(); G.add('host', name, hasCam, myColor); }
+  const links = {}, make = from => links[from] = links[from] || {open: true, peer: 'om-' + code + '-' + from, send: o => pub('p/' + from, o), close() {}};
+  if (old) Object.keys(G.p).forEach(id => { if (id === 'host') return; const c = conns[id] = make(id); G.p[id].to = setTimeout(() => gone(c), 30000); });
+  const call = () => Object.values(conns).forEach(c => c.send({t: 'rehello'}));
+  video('om-' + code, call);
   link(['host'], ['p/all', {t: 'hostgone'}], ({from, m}) => {
-    const c = links[from] = links[from] || {open: true, peer: 'om-' + code + '-' + from, send: o => pub('p/' + from, o), close() {}};
-    if (m.t === 'gone') gone(c); else onGuest(c, m);
-  }, () => { enterRoom(); bc(); });
+    const c = make(from);
+    if (m.t === 'hello') c.sid = m.sid;
+    if (m.t !== 'gone') onGuest(c, m); else if (m.sid === c.sid) gone(c);
+  }, () => { enterRoom(); bc(); call(); });
 }
+const hello = () => snd(hostConn, {t: 'hello', name, cam: hasCam, color: myColor, sid});
 function startGuest() {
-  video('om-' + code + '-' + me);
   hostConn = {open: true, send: m => pub('host', {from: me, m})};
-  link(['p/' + me, 'p/all'], ['host', {from: me, m: {t: 'gone'}}], onHostMsg, () => snd(hostConn, {t: 'hello', name, cam: hasCam, color: myColor}));
+  video('om-' + code + '-' + me, () => { if (S) hello(); });
+  link(['p/' + me, 'p/all'], ['host', {from: me, m: {t: 'gone', sid}}], onHostMsg, hello);
 }
 /* ---- host side ---- */
 const pidOf = c => c.peer.slice(('om-' + code + '-').length);
@@ -286,7 +294,7 @@ function onGuest(c, m) {
 function gone(c) {
   const pid = pidOf(c); if (conns[pid] !== c || !G.p[pid]) return;
   G.setOff(pid, true); bc();
-  G.p[pid].to = setTimeout(() => { if (G.p[pid] && G.p[pid].off) { G.leave(pid); delete conns[pid]; bc(); } }, 45000); // 45s to reconnect
+  G.p[pid].to = setTimeout(() => { if (G.p[pid] && G.p[pid].off) { G.leave(pid); delete conns[pid]; bc(); } }, 120000); // 2 minutes to reconnect
 }
 function apply(pid, m) {
   if (m.t === 'shuffle') G.shuffleDeck(pid, m.seed);
@@ -301,7 +309,7 @@ function apply(pid, m) {
   else if (m.t === 'bye') { G.leave(pid); if (conns[pid]) { try { conns[pid].close(); } catch (e) {} delete conns[pid]; } }
   bc();
 }
-function bc() { for (const pid in conns) snd(conns[pid], {t: 'state', s: G.view(pid)}); render(G.view('host')); }
+function bc() { try { sessionStorage.om_game = JSON.stringify(G, (k, v) => k === 'to' && typeof v !== 'string' ? undefined : v); } catch (e) {} for (const pid in conns) snd(conns[pid], {t: 'state', s: G.view(pid)}); render(G.view('host')); }
 function relay(m, except) { for (const pid in conns) if (pid !== except) snd(conns[pid], m); if (except !== 'host') onHostMsg(m); }
 const send = m => isHost ? apply('host', m) : snd(hostConn, m);
 /* ---- everyone ---- */
@@ -311,7 +319,8 @@ function onHostMsg(m) {
   else if (m.t === 'chat') addChat(m.name, m.from, m.text);
   else if (m.t === 'box') setBox(m.from, m.b);
   else if (m.t === 'err') { err(m.msg); }
-  else if (m.t === 'hostgone') { if (S) $('#banner').textContent = 'The host lost connection'; }
+  else if (m.t === 'rehello') hello();
+  else if (m.t === 'hostgone') { if (S) $('#banner').textContent = 'Host disconnected. Waiting for them to come back'; }
 }
 function callPeer(pid) { if (pid === me) return; const go = () => { const c = peer.call(peerId(pid), local, {metadata: {pid: me}}); if (c) hook(pid, c); }; if (peer.open) go(); else peer.once('open', go); }
 function answer(c) { const pid = c.metadata && c.metadata.pid; c.answer(local); if (pid) hook(pid, c); }
@@ -346,6 +355,7 @@ function render(s) {
   if (s.turn === me && !wasMine) { SFX.turn(); if (navigator.vibrate) navigator.vibrate(120); } wasMine = s.turn === me;
   if (prev && prev.phase !== 'over' && s.phase === 'over') (s.loser === me ? SFX.lose : SFX.win)();
   S = s;
+  try { sessionStorage.om_s = JSON.stringify({code, name, host: isHost, color: (s.pl.find(p => p.id === me) || {}).color}); } catch (e) {}
   const av = s.pl.concat(s.sp.map(p => Object.assign({}, p, {spec: 1}))), ids = av.map(p => p.id), nm = id => (av.find(p => p.id === id) || {}).name;
   for (const id in tiles) if (!ids.includes(id)) { tiles[id].el.remove(); delete tiles[id]; delete boxes[id]; if (calls[id]) { try { calls[id].close(); } catch (e) {} delete calls[id]; } delete streams[id]; }
   av.forEach((p, i) => {
@@ -402,7 +412,7 @@ $('#cam').onclick = e => { const v = local.getVideoTracks(); v.forEach(t => t.en
 $('#cv').onclick = () => document.body.classList.toggle('callview');
 $('#sfx').onclick = e => { sfxOn = !sfxOn; e.target.textContent = sfxOn ? 'Sfx' : 'Sfx off'; };
 $('#cb').onclick = () => $('#side').classList.toggle('open');
-$('#lv').onclick = () => { send({t: 'bye'}); setTimeout(() => location.href = location.pathname, 150); };
+$('#lv').onclick = () => { sessionStorage.removeItem('om_s'); send({t: 'bye'}); setTimeout(() => location.href = location.pathname, 150); };
 $('#rm').onclick = () => navigator.clipboard.writeText(location.origin + location.pathname + '?room=' + code).then(() => addChat('', '', 'invite link copied', true)).catch(() => {});
 $('#ci').onkeydown = e => { if (e.key === 'Enter' && e.target.value.trim()) { send({t: 'chat', text: e.target.value}); e.target.value = ''; } };
 function addChat(nm, from, text, sys) {
@@ -497,6 +507,15 @@ const put = (el, x, y, w, h) => { el.style.transform = `translate(${x}px,${y}px)
   }
   requestAnimationFrame(loop);
 })();
+
+/* ====== refresh = back into the same room ====== */
+var resume;
+try { resume = JSON.parse(sessionStorage.om_s || 'null'); } catch (e) {}
+const asked = new URLSearchParams(location.search).get('room');
+if (resume && (!asked || asked.toUpperCase() === resume.code)) {
+  $('#nm').value = resume.name; $('#rc').value = resume.code; if (resume.color != null) myColor = resume.color;
+  enter(resume.host);
+} else resume = null;
 </script>
 </body>
 </html>
