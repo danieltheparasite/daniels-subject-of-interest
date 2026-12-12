@@ -83,7 +83,7 @@
     }
     finish(from) {
       const a = this.active();
-      if (a.length <= 1) { this.phase = 'over'; this.loser = a[0] || null; this.turn = null; this.say(this.loser ? this.p[this.loser].name + ' IS THE OLD MAID' : 'GAME OVER'); }
+      if (a.length <= 1) { this.phase = 'over'; this.loser = a[0] || null; this.turn = null; this.say(this.loser ? this.p[this.loser].name + ' IS THE SUBJECT OF INTEREST' : 'GAME OVER'); }
       else this.turn = this.next(from);
     }
     reset() { // back to the table: new deck, shuffle again
